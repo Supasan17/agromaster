@@ -42,7 +42,7 @@ Each stage reads the output of the stage before it, so run them in this order (`
 | Stage | What it does | Output |
 |---|---|---|
 | `download` | Downloads the Kaggle dataset (skipped if a CSV is already there). Needs the Kaggle token. | `data/raw/` |
-| `convert` | Reads the CSV in chunks, normalises column names and types, parses dates | `data/interim/prices.parquet` |
+| `convert` | Reads every yearly CSV in chunks into one table, normalises column names and types, parses dates | `data/interim/prices.parquet` |
 | `clean` | Drops duplicates, missing, non-positive and inconsistent prices, standardises names, takes the median of same-day records and aligns each series to calendar days (predictors forward-filled at most 3 days, targets never filled) | `data/processed/clean.parquet` |
 | `features` | Adds the predictors (price spread, calendar and season, lags, rolling means, volatility, momentum) and the 7-day ahead price ratio | `data/processed/features.parquet` |
 | `train` | Splits chronologically (development to 2023-12-31, test from 2024-01-01, rows whose t+7 crosses the boundary dropped), fits the commodity risk thresholds on the development period only, then fits the majority, logistic regression, Random Forest and XGBoost models | `models/risk_thresholds.parquet`, `models/<model>.joblib` |

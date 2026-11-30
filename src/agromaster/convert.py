@@ -1,12 +1,13 @@
-"""Convert the raw AGMARKNET CSV to compressed Parquet in data/interim/, chunk by chunk.
+"""Convert the raw AGMARKNET CSV files to compressed Parquet in data/interim/, chunk by chunk.
 
-The source file has more than 75 million rows, so it is never loaded whole.
-Each chunk gets normalised column names, categorical location and product
-columns, float32 prices and parsed arrival dates, and is appended to one
-Parquet file as its own row group.
+The Kaggle dataset ships one CSV per year (``csv/2001.csv`` ...), more than
+75 million rows in total, so no file is ever loaded whole. Each chunk gets
+normalised column names, categorical location and product columns, float32
+prices and parsed arrival dates, and is appended to one Parquet file as its
+own row group.
 """
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pandas as pd
@@ -127,23 +128,37 @@ def read_csv_chunks(path: Path, chunk_rows: int | None = None) -> Iterator[pd.Da
 
 
 def find_raw_csv(raw_dir: Path | None = None) -> Path:
-    """Return the largest CSV under ``raw_dir`` (the main price file)."""
+    """Return the largest CSV under ``raw_dir``."""
+    return max(find_raw_csvs(raw_dir), key=lambda p: p.stat().st_size)
+
+
+def find_raw_csvs(raw_dir: Path | None = None) -> list[Path]:
+    """Return every CSV under ``raw_dir``, sorted by path.
+
+    The dataset is split into yearly files, so sorting by path keeps the
+    years in order.
+    """
     raw_dir = raw_dir or config.DATA_RAW
-    csvs = sorted(raw_dir.rglob("*.csv"), key=lambda p: p.stat().st_size, reverse=True)
+    csvs = sorted(raw_dir.rglob("*.csv"))
     if not csvs:
         raise FileNotFoundError(
             f"No CSV found in {raw_dir}. Run the download step first."
         )
-    return csvs[0]
+    return csvs
 
 
 def convert_csv_to_parquet(
-    src: Path | None = None,
+    src: Path | Sequence[Path] | None = None,
     dest: Path | None = None,
     chunk_rows: int | None = None,
 ) -> int:
-    """Convert ``src`` CSV to Parquet at ``dest`` chunk by chunk; return rows written."""
-    src = src or find_raw_csv()
+    """Convert the ``src`` CSV file(s) to one Parquet file at ``dest``; return rows written.
+
+    ``src`` is one CSV or a list of CSVs (default: every CSV under
+    ``config.DATA_RAW``). The files are read in order, chunk by chunk, and
+    must share the same columns.
+    """
+    sources = find_raw_csvs() if src is None else [src] if isinstance(src, Path) else list(src)
     dest = dest or config.INTERIM_PARQUET
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(".parquet.tmp")
@@ -151,20 +166,22 @@ def convert_csv_to_parquet(
     schema: pa.Schema | None = None
     rows = 0
     try:
-        for chunk in read_csv_chunks(src, chunk_rows):
-            chunk = cast_chunk(chunk)
-            if writer is None:
-                schema = arrow_schema(chunk)
-                writer = pq.ParquetWriter(tmp, schema, compression="zstd")
-            table = pa.Table.from_pandas(chunk, schema=schema, preserve_index=False)
-            writer.write_table(table)
-            rows += len(chunk)
+        for path in sources:
+            for chunk in read_csv_chunks(path, chunk_rows):
+                chunk = cast_chunk(chunk)
+                if writer is None:
+                    schema = arrow_schema(chunk)
+                    writer = pq.ParquetWriter(tmp, schema, compression="zstd")
+                table = pa.Table.from_pandas(chunk, schema=schema, preserve_index=False)
+                writer.write_table(table)
+                rows += len(chunk)
     finally:
         if writer is not None:
             writer.close()
     if rows == 0:
         tmp.unlink(missing_ok=True)
-        raise ValueError(f"{src} has no data rows")
+        names = ", ".join(str(p) for p in sources)
+        raise ValueError(f"{names} has no data rows")
     tmp.replace(dest)
     print(f"Wrote {rows:,} rows to {dest}")
     return rows

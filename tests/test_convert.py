@@ -124,3 +124,37 @@ def test_find_raw_csv_picks_largest(tmp_path: Path) -> None:
 def test_find_raw_csv_without_files_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="download step"):
         convert.find_raw_csv(tmp_path)
+
+
+def test_find_raw_csvs_returns_all_files_in_path_order(tmp_path: Path) -> None:
+    (tmp_path / "csv").mkdir()
+    later = write_csv(tmp_path / "csv" / "2025.csv")
+    earlier = write_csv(tmp_path / "csv" / "2024.csv")
+    assert convert.find_raw_csvs(tmp_path) == [earlier, later]
+
+
+def test_find_raw_csvs_without_files_raises(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="download step"):
+        convert.find_raw_csvs(tmp_path)
+
+
+def test_convert_multiple_yearly_files_into_one_parquet(tmp_path: Path) -> None:
+    first = write_csv(tmp_path / "2024.csv", rows=RAW_ROWS[:2])
+    second = write_csv(tmp_path / "2025.csv", rows=RAW_ROWS[2:])
+    dest = tmp_path / "prices.parquet"
+    rows = convert.convert_csv_to_parquet(src=[first, second], dest=dest, chunk_rows=2)
+    df = pd.read_parquet(dest)
+    assert rows == len(RAW_ROWS) == len(df)
+    assert df["Commodity"].astype(str).tolist() == ["Banana"] * 2 + ["Wheat"] * 3
+
+
+def test_convert_defaults_to_every_csv_in_raw_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = tmp_path / "raw"
+    (raw / "csv").mkdir(parents=True)
+    write_csv(raw / "csv" / "2024.csv", rows=RAW_ROWS[:3])
+    write_csv(raw / "csv" / "2025.csv", rows=RAW_ROWS[3:])
+    monkeypatch.setattr(config, "DATA_RAW", raw)
+    dest = tmp_path / "prices.parquet"
+    assert convert.convert_csv_to_parquet(dest=dest) == len(RAW_ROWS)
