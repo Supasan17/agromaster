@@ -67,6 +67,16 @@ def write_raw_csv(path: Path, seed: int = 0) -> Path:
 
 
 @pytest.fixture(scope="module", autouse=True)
+def synthetic_subset() -> Iterator[None]:
+    """Point the modelling subset rule at the synthetic series and dates."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(config, "SUBSET_START", START)
+        mp.setattr(config, "SUBSET_COMMODITIES", sorted({s[3] for s in SERIES}))
+        mp.setattr(config, "SUBSET_MIN_REPORTING_DAYS", 30)
+        yield
+
+
+@pytest.fixture(scope="module", autouse=True)
 def small_models() -> Iterator[None]:
     """Fit the tree ensembles with a few small trees for the whole module."""
     small = {
@@ -91,9 +101,10 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
         "features": root / "processed" / "features.parquet",
         "models": root / "models",
         "reports": root / "reports",
+        "series": root / "reports" / "subset_series.csv",
     }
     convert_csv_to_parquet(paths["raw"], paths["interim"], chunk_rows=500)
-    pipeline.run_clean(paths["interim"], paths["clean"])
+    pipeline.run_clean(paths["interim"], paths["clean"], paths["series"])
     pipeline.run_features(paths["clean"], paths["features"])
     pipeline.run_train(paths["features"], paths["models"])
     pipeline.run_evaluate(paths["features"], paths["models"], paths["reports"])
@@ -107,6 +118,12 @@ def test_stages_write_their_outputs(run: dict[str, Path]) -> None:
     for name in pipeline.FITTED_MODELS:
         assert pipeline.model_path(name, run["models"]).exists()
     assert (run["reports"] / "metrics_summary.csv").exists()
+
+
+def test_clean_stage_keeps_and_lists_the_subset_series(run: dict[str, Path]) -> None:
+    series = pd.read_csv(run["series"])
+    assert len(series) == len(SERIES)
+    assert set(series["Commodity"]) == set(config.SUBSET_COMMODITIES)
 
 
 def test_cleaning_drops_bad_rows_and_aligns_series(run: dict[str, Path]) -> None:
@@ -170,6 +187,7 @@ def test_cli_runs_stages_with_configured_paths(
     monkeypatch.setattr(config, "FEATURES_PARQUET", tmp_path / "features.parquet")
     monkeypatch.setattr(config, "MODELS", tmp_path / "models")
     monkeypatch.setattr(config, "REPORTS", tmp_path / "reports")
+    monkeypatch.setattr(config, "SUBSET_SERIES_FILE", tmp_path / "subset_series.csv")
 
     code = cli.main(["clean", "features", "train", "evaluate"])
 

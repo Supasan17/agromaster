@@ -114,10 +114,37 @@ CSV_CHUNK_ROWS = 1_000_000
 DATE_FORMATS = ["%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%d/%m/%y"]
 INTERIM_PARQUET = DATA_INTERIM / "prices.parquet"
 
-# Chronological split (to be confirmed after EDA)
+# Chronological split, confirmed in notebook 02_eda_distributions: the
+# development period ends with 2023 and the final test period runs from
+# 2024 to the last record. Coverage is stable in both (over 4 million source
+# records a year from 2017), and the test period keeps almost two full years.
 DEV_END = "2023-12-31"
 TEST_START = "2024-01-01"
 N_CV_FOLDS = 5
+
+# Modelling subset, chosen in notebook 02_eda_distributions from coverage in
+# the development period only (applied by agromaster.subset):
+# * records from SUBSET_START on (coverage is thin before 2010);
+# * the eight commodities with the most days in dense series, named as in
+#   the source data;
+# * per commodity, the SUBSET_SERIES_PER_COMMODITY series with the most
+#   reporting days between SUBSET_START and DEV_END, among series with at
+#   least SUBSET_MIN_REPORTING_DAYS reporting days and at least
+#   SUBSET_MIN_COMPLETENESS of the days between their first and last report.
+SUBSET_START = "2010-01-01"
+SUBSET_COMMODITIES = [
+    "Potato",
+    "Onion",
+    "Tomato",
+    "Brinjal",
+    "Wheat",
+    "Paddy (Dhan)(Common)",
+    "Green Chilli",
+    "Rice",
+]
+SUBSET_MIN_REPORTING_DAYS = 365
+SUBSET_MIN_COMPLETENESS = 0.5
+SUBSET_SERIES_PER_COMMODITY = 25
 
 # Model inputs (proposal feature table). Price features are named after the
 # observed columns; when the forward-filled predictor copies are present the
@@ -196,6 +223,8 @@ PIPELINE_STAGES = ["download", "convert", "clean", "features", "train", "evaluat
 CLEAN_PARQUET = DATA_PROCESSED / "clean.parquet"
 FEATURES_PARQUET = DATA_PROCESSED / "features.parquet"
 REPORTS = ROOT / "reports"
+# The clean stage writes the selected subset series and their coverage here.
+SUBSET_SERIES_FILE = REPORTS / "subset_series.csv"
 # The final models are fitted on the whole development period with label
 # thresholds fitted on that period only, and saved under MODELS.
 THRESHOLDS_FILE = MODELS / "risk_thresholds.parquet"

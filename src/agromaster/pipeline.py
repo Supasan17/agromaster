@@ -6,8 +6,10 @@ as the proposal's "Overall approach" asks:
 
 1. ``download``: the Kaggle CSV into ``data/raw/``;
 2. ``convert``: the CSV to Parquet in ``data/interim/``, chunk by chunk;
-3. ``clean``: record filters, name standardisation, same-day aggregation and
-   calendar alignment, written to ``config.CLEAN_PARQUET``;
+3. ``clean``: the modelling subset (:mod:`agromaster.subset`), then record
+   filters, name standardisation, same-day aggregation and calendar
+   alignment, written to ``config.CLEAN_PARQUET``; the selected series are
+   listed in ``config.SUBSET_SERIES_FILE``;
 4. ``features``: the predictors and the seven-day ahead price ratio, written
    to ``config.FEATURES_PARQUET``;
 5. ``train``: the chronological development/test split, commodity risk
@@ -47,6 +49,7 @@ from agromaster.labels import (
     fit_risk_thresholds,
 )
 from agromaster.split import chronological_split
+from agromaster.subset import modelling_subset
 
 # Fitted models: name -> (fit, predict). The risk-persistence baseline has no
 # fitted model; it only needs the development thresholds.
@@ -119,10 +122,26 @@ def run_convert() -> int:
     return convert_csv_to_parquet()
 
 
-def run_clean(src: Path | None = None, dest: Path | None = None) -> Path:
-    """Clean the interim table and write the aligned series."""
-    df = _read(src or config.INTERIM_PARQUET, "convert")
-    return _write(clean_frame(df), dest or config.CLEAN_PARQUET)
+def run_clean(
+    src: Path | None = None,
+    dest: Path | None = None,
+    series_file: Path | None = None,
+) -> Path:
+    """Select the modelling subset, clean it and write the aligned series.
+
+    The selected series and their coverage are written to ``series_file``
+    (default ``config.SUBSET_SERIES_FILE``).
+    """
+    src = src or config.INTERIM_PARQUET
+    if not src.exists():
+        raise FileNotFoundError(f"{src} not found. Run the 'convert' stage first.")
+    records, series = modelling_subset(src)
+    if records.empty:
+        raise ValueError("The modelling subset is empty; check the SUBSET_* settings")
+    series_file = series_file or config.SUBSET_SERIES_FILE
+    series_file.parent.mkdir(parents=True, exist_ok=True)
+    series.to_csv(series_file, index=False)
+    return _write(clean_frame(records), dest or config.CLEAN_PARQUET)
 
 
 def run_features(src: Path | None = None, dest: Path | None = None) -> Path:
