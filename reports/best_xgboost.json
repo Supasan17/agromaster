@@ -1,0 +1,18 @@
+{
+  "model": "xgboost",
+  "params": {
+    "learning_rate": 0.03,
+    "max_depth": 4,
+    "reg_lambda": 0.1,
+    "n_estimators": 582
+  },
+  "cv_macro_f1_mean": 0.5252,
+  "cv_high_recall_mean": 0.5139,
+  "best_iteration_per_fold": [
+    287,
+    742,
+    641,
+    483,
+    748
+  ]
+}
