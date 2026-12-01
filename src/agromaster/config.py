@@ -230,3 +230,15 @@ SUBSET_SERIES_FILE = REPORTS / "subset_series.csv"
 THRESHOLDS_FILE = MODELS / "risk_thresholds.parquet"
 MODEL_FILE_TEMPLATE = "{name}.joblib"
 MODEL_NAMES = ["majority", "persistence", "logistic", "random_forest", "xgboost"]
+
+# Model interpretation (proposal "Model interpretation"): impurity or gain
+# feature importance from the fitted tree models, and SHAP values from a
+# tree explainer on a random sample of rows (exact SHAP for a large forest is
+# too slow to run on every test row). Exact tree SHAP for the tuned Random
+# Forest (200 deep trees) takes about two seconds a row, so it is explained
+# on a smaller sample than XGBoost. A serious miss is a row whose true class
+# is SERIOUS_MISS_TRUE but which was predicted SERIOUS_MISS_PRED.
+SHAP_SAMPLE_ROWS = 2000
+SHAP_SAMPLE_ROWS_FOREST = 300
+SERIOUS_MISS_TRUE = "High"
+SERIOUS_MISS_PRED = "Low"
