@@ -64,7 +64,7 @@ def add_calendar_features(
     dates = pd.to_datetime(out[date_col])
     out[config.MONTH_COLUMN] = dates.dt.month.astype("Int8")
     out[config.YEAR_COLUMN] = dates.dt.year.astype("Int16")
-    out[config.DAY_OF_YEAR_COLUMN] = dates.dt.dayofyear.astype("Int16")
+    out[config.DAY_OF_YEAR_COLUMN] = dates.dt.day_of_year.astype("Int16")
     out[config.SEASON_COLUMN] = pd.Categorical(
         dates.dt.month.map(config.SEASON_BY_MONTH), categories=config.SEASONS
     )
